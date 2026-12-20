@@ -3135,8 +3135,8 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
   });
 
   /* ---------- edit page ---------- */
-  const SECTIONS = [['persons', 'Persons'], ['actions', 'Actions'], ['objects', 'Objects'], ['places', 'Places'], ['incidents', 'Incidents'], ['backup', 'Backup'], ['sync', 'Sync'], ['colors', 'Colors'], ['goals', 'Goals']];
-  const APP_SECTIONS = ['backup', 'sync', 'colors', 'goals'];
+  const SECTIONS = [['persons', 'Persons'], ['actions', 'Actions'], ['objects', 'Objects'], ['places', 'Places'], ['incidents', 'Incidents'], ['colors', 'Colors'], ['goals', 'Goals'], ['sync', 'Sync']];
+  const APP_SECTIONS = ['sync', 'colors', 'goals'];
   const SUIT_ORDER = C.SUITS;
   let ed = null;
   const pget = (o, p) => p.split('.').reduce((a, k) => a[k], o);
@@ -3155,20 +3155,17 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     return ed;
   }
   const SECTION_KEYS = { persons: 'persons', actions: 'actions', objects: 'objects', places: 'rooms', incidents: 'incidents' };
-  // Save, Discard and Load defaults act on the open page only. Backup covers everything (data, colors and goals).
+  // Save, Discard and Load defaults act on the open page only.
   const isDirty = () => {
     if (ed.sub === 'sync') return false;
     if (ed.sub === 'colors') return JSON.stringify(ed.draftTheme) !== JSON.stringify(theme);
     if (ed.sub === 'goals') return JSON.stringify(ed.draftGoals) !== JSON.stringify(goalsState.goals);
     const live = C.getData();
-    if (ed.sub === 'backup') return JSON.stringify(ed.draft) !== JSON.stringify(live)
-      || JSON.stringify(ed.draftTheme) !== JSON.stringify(theme)
-      || JSON.stringify(ed.draftGoals) !== JSON.stringify(goalsState.goals);
     const k = SECTION_KEYS[ed.sub];
     return JSON.stringify(ed.draft[k]) !== JSON.stringify(live[k]);
   };
   const goalsProblems = () => goalsProblemsList(ed.draftGoals);
-  const sectionProblems = (v) => (!ed ? [] : ed.sub === 'colors' || ed.sub === 'sync' ? [] : ed.sub === 'goals' ? goalsProblems() : ed.sub === 'backup' ? v.list.concat(goalsProblems()) : v.list.filter((e) => sectionOf(e.path) === ed.sub));
+  const sectionProblems = (v) => (!ed ? [] : ed.sub === 'colors' || ed.sub === 'sync' ? [] : ed.sub === 'goals' ? goalsProblems() : v.list.filter((e) => sectionOf(e.path) === ed.sub));
 
   function edField(path, opts) {
     opts = opts || {};
@@ -3245,27 +3242,41 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     inp.addEventListener('input', () => { ed.io = inp.value; });
     const inMsg = h('p', { class: 'small ' + (ed.ioOk ? 'muted' : 'err'), role: 'status', text: ed.ioMsg });
     return h('div', { class: 'stack' },
-      h('p', { class: 'hintline', text: 'Colors stay in this browser only. Strategy data, goal settings, stats and daily progress sync through Edit → Sync when connected. The export covers strategy data, colors and goal settings; stats are not included.' }),
+      h('p', { class: 'hintline', text: 'Colors stay in this browser only. Strategy data, goal settings, stats and daily progress sync through Sync above when connected. The export covers strategy data, colors and goal settings; stats are not included.' }),
       h('div', { class: 'field' }, h('label', { text: 'Export (saved data)' }), out),
       h('div', { class: 'row' },
         h('button', { class: 'btn ghost', type: 'button', text: 'Copy export', onClick: () => copyText(out.value, out).then((okc) => { outMsg.textContent = okc ? 'Copied.' : 'Copy blocked — text selected, copy it manually.'; }) }), outMsg),
-      h('div', { class: 'field' }, h('label', { text: 'Import' }), inp),
+      h('div', { class: 'field' }, h('label', { text: 'Import (replaces local data, colors and goals)' }), inp),
       h('div', { class: 'row' },
-        h('button', { class: 'btn ghost', type: 'button', text: 'Load into editor', onClick: () => {
+        h('button', { class: 'btn ghost', type: 'button', text: 'Import', onClick: () => {
           let obj;
           try { obj = JSON.parse(inp.value); } catch (e) { ed.ioMsg = 'That is not valid JSON.'; ed.ioOk = false; render(); return; }
           const wrapped = !!(obj && typeof obj === 'object' && !Array.isArray(obj) && obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data));
           const d = jclone(wrapped ? obj.data : obj);
           const v = C.validateData(d);
-          if (v.errors._) { ed.ioMsg = v.errors._; ed.ioOk = false; render(); return; }
+          if (!v.ok) { ed.ioMsg = v.list.length ? v.list[0].message : (v.errors._ || 'Invalid data.'); ed.ioOk = false; render(); return; }
           const hasColors = wrapped && obj.colors != null;
           const hasGoals = wrapped && Array.isArray(obj.goals);
-          if (hasColors && !validTheme(obj.colors)) { ed.ioMsg = 'The backup has invalid colors. Nothing was loaded.'; ed.ioOk = false; render(); return; }
-          ed.draft = d;
-          if (hasColors) ed.draftTheme = cleanTheme(obj.colors);
-          if (hasGoals) ed.draftGoals = cleanGoals(obj.goals);
+          if (hasColors && !validTheme(obj.colors)) { ed.ioMsg = 'The backup has invalid colors. Nothing was imported.'; ed.ioOk = false; render(); return; }
+          const prevData = C.getData();
+          if (C.canon(prevData) !== C.canon(d)) {
+            if (anyDrillRunning()) { ed.ioMsg = 'Finish the active drill before importing.'; ed.ioOk = false; render(); return; }
+            try { C.applyData(d); } catch (e) { ed.ioMsg = e.message || 'Could not apply the imported data.'; ed.ioOk = false; render(); return; }
+            saveData();
+            const nowT = Date.now();
+            let dataEdited = false;
+            DATA_MERGE_KEYS.forEach((k) => { if (C.canon(prevData[k]) !== C.canon(C.getData()[k])) { meta.dataTimes[k] = nowT; dataEdited = true; } });
+            if (dataEdited) saveMeta();
+            relabelStats();
+            run = null; quizzes.flash = null; quizzes.tuplets = null;
+            if (shoeCfg.start > C.INCIDENTS.length) shoeCfg.start = 1;
+          }
+          if (hasColors) { theme = cleanTheme(obj.colors); applyTheme(theme); saveTheme(); }
+          if (hasGoals) commitGoals(cleanGoals(obj.goals));
+          ed.draft = C.getData(); ed.draftTheme = jclone(theme); ed.draftGoals = jclone(goalsState.goals);
           ed.io = ''; ed.ioOk = true;
-          ed.ioMsg = v.ok ? 'Loaded. Review it, then Save.' : 'Loaded with ' + v.list.length + ' problem' + (v.list.length === 1 ? '' : 's') + ' to fix before saving.';
+          ed.ioMsg = 'Imported. Local data' + (hasColors ? ', colors' : '') + (hasGoals ? ' and goals' : '') + ' replaced.';
+          noteLocalChange();
           render();
         } })),
       inMsg);
@@ -3431,7 +3442,6 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     if (ed.sub === 'sync') { ed.msg = ''; render(); return; }
     if (ed.sub === 'colors') ed.draftTheme = jclone(theme);
     else if (ed.sub === 'goals') ed.draftGoals = jclone(goalsState.goals);
-    else if (ed.sub === 'backup') { ed.draft = C.getData(); ed.draftTheme = jclone(theme); ed.draftGoals = jclone(goalsState.goals); }
     else { const k = SECTION_KEYS[ed.sub]; ed.draft[k] = jclone(C.getData()[k]); }
     ed.msg = '';
     render();
@@ -3441,11 +3451,7 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     if (ed.sub === 'sync') { ed.msg = ''; render(); return; }
     if (ed.sub === 'colors') ed.draftTheme = jclone(DEFAULT_THEME);
     else if (ed.sub === 'goals') ed.draftGoals = jclone(GOALS_DEFAULT);
-    else {
-      const def = C.defaultData();
-      if (ed.sub === 'backup') { ed.draft = def; ed.draftTheme = jclone(DEFAULT_THEME); ed.draftGoals = jclone(GOALS_DEFAULT); }
-      else { const k = SECTION_KEYS[ed.sub]; ed.draft[k] = def[k]; }
-    }
+    else { const k = SECTION_KEYS[ed.sub]; ed.draft[k] = C.defaultData()[k]; }
     ed.msg = '';
     render();
   }
@@ -3494,29 +3500,20 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     } else if (ed.sub === 'goals') {
       commitGoals(jclone(ed.draftGoals));
     } else {
-      let nextData;
-      if (ed.sub === 'backup') nextData = jclone(ed.draft);
-      else {
-        const k = SECTION_KEYS[ed.sub];
-        nextData = C.getData();
-        nextData[k] = jclone(ed.draft[k]);
-      }
+      const k = SECTION_KEYS[ed.sub];
+      const nextData = C.getData();
+      nextData[k] = jclone(ed.draft[k]);
       if (!C.validateData(nextData).ok) return;
       const prevData = C.getData();
       try { C.applyData(nextData); } catch (e) { return; }
       persisted = saveData();
       const nowT = Date.now();
       let dataEdited = false;
-      DATA_MERGE_KEYS.forEach((k) => {
-        if (C.canon(prevData[k]) !== C.canon(C.getData()[k])) { meta.dataTimes[k] = nowT; dataEdited = true; }
+      DATA_MERGE_KEYS.forEach((kk) => {
+        if (C.canon(prevData[kk]) !== C.canon(C.getData()[kk])) { meta.dataTimes[kk] = nowT; dataEdited = true; }
       });
-      if (dataEdited) saveMeta();
-      if (ed.sub === 'backup') {
-        theme = jclone(ed.draftTheme); applyTheme(theme); saveTheme();
-        commitGoals(jclone(ed.draftGoals));
-        ed.draft = C.getData();
-        ed.draftTheme = jclone(theme);
-      } else { const k = SECTION_KEYS[ed.sub]; ed.draft[k] = jclone(C.getData()[k]); }
+      if (dataEdited) { saveMeta(); noteLocalChange(); }
+      ed.draft[k] = jclone(C.getData()[k]);
       relabelStats();
       run = null; quizzes.flash = null; quizzes.tuplets = null;
       if (shoeCfg.start > C.INCIDENTS.length) shoeCfg.start = 1;
@@ -3561,14 +3558,14 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
       : ed.sub === 'actions' ? edPAO('actions', 'Action')
         : ed.sub === 'objects' ? edPAO('objects', 'Object')
           : ed.sub === 'places' ? edPlaces()
-              : ed.sub === 'incidents' ? edIncidents() : ed.sub === 'colors' ? edColors() : ed.sub === 'goals' ? edGoals() : ed.sub === 'sync' ? edSync() : edBackup();
+              : ed.sub === 'incidents' ? edIncidents() : ed.sub === 'colors' ? edColors() : ed.sub === 'goals' ? edGoals() : edSync();
     const secBtn = (s) => h('button', {
       class: 'segb' + (ed.sub === s[0] ? ' on' : '') + (APP_SECTIONS.indexOf(s[0]) >= 0 ? ' appsec' : ''), type: 'button', role: 'tab', 'aria-selected': ed.sub === s[0] ? 'true' : 'false', 'data-sec': s[0],
       onClick: () => { ed.sub = s[0]; ed.ioMsg = ''; ed.msg = ''; render(); },
     }, s[1], h('span', { class: 'cnt', hidden: true }));
     const node = h('div', { class: 'stack' },
       h('h2', { text: 'Edit' }),
-      h('p', { class: 'lede', text: 'Edit strategy data, colors, goals, backups and sync. Save, Discard changes and Load defaults apply to the open page only.' }),
+      h('p', { class: 'lede', text: 'Edit strategy data, colors, goals, backup and sync. Save, Discard changes and Load defaults apply to the open page only.' }),
       h('div', { class: 'seg', role: 'tablist', 'aria-label': 'What to edit' }, SECTIONS.map(secBtn)),
       body,
       ed.sub === 'sync' ? null : edSaveBar());
@@ -3944,6 +3941,13 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     return h('div', { class: 'field' }, h('label', { for: 'sync-' + key, text: label }), el);
   }
   function edSync() {
+    return h('div', { class: 'stack' },
+      h('h3', { text: 'Sync' }),
+      edSyncSection(),
+      h('h3', { text: 'Backup' }),
+      edBackup());
+  }
+  function edSyncSection() {
     if (!ed.syncDraft) ed.syncDraft = { owner: syncCfg.owner || '', repo: syncCfg.repo || '', branch: syncCfg.branch || 'main', token: syncCfg.token || '' };
     const d = ed.syncDraft;
     const note = h('p', { class: 'small sync-msg ' + (syncNote.kind === 'err' ? 'err' : syncNote.kind === 'ok' ? 'sync-ok' : 'muted'), 'data-sync-msg': '', role: 'status', text: syncNote.text });
