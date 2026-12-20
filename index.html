@@ -3,6 +3,10 @@
 <meta name="claude:search" content="Memory-palace trainer for sequencing cards in double-deck blackjack. Shoe-run recall, flash drill with instant next question, study mode, tuplet drills, editable PAO and place data, and stats.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
 /* Layout: one narrow workbench column. Header, five tabs, then a single task panel at a time.
    Palette: card-room greens on a cool neutral, brass for emphasis. Type: Barlow Condensed for card faces and
@@ -4261,6 +4265,7 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
   setInterval(updateHud, 1000);
   route();
   initSync();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 
 </script>
