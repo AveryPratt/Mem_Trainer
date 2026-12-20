@@ -1764,7 +1764,7 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
   }
 
   /* ---------- state ---------- */
-  let tab = 'shoe';
+  let tab = 'stats';
   const ALL_CARD_IDS = C.ALL_CARDS.map((c) => c.id);
   const shoeCfg = { shoes: 1, per: 8, choices: 8, start: 1, hints: false, plain: true, dovetail: true, n: 3, ranks: C.RANKS.map((_, i) => i), suits: C.SUITS.slice(), cards: ALL_CARD_IDS.slice() };
   let run = null;
@@ -4261,7 +4261,7 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
   }
   function route() {
     const t = location.hash.replace('#', '').replace(/^triplets$/, 'tuplets');
-    tab = TABS.indexOf(t) >= 0 ? t : 'flash';
+    tab = TABS.indexOf(t) >= 0 ? t : 'stats';
     confirmReset = false;
     render();
   }
