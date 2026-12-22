@@ -282,6 +282,7 @@ ul.plain li { font-size: 14px; overflow-wrap: anywhere; }
 .gb-row:hover { border-color: var(--muted); }
 .gb-row.done { border-color: var(--accent); }
 .gb-row.hl { border-color: var(--accent2); background: var(--accent2-bg); }
+.gb-tab.hl { border-color: var(--accent2); background: var(--accent2-bg); }
 .gb-row .bar { grid-column: 1 / -1; height: 3px; }
 .gb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gb-actions { display: flex; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -2274,7 +2275,7 @@ textarea.mono { font-family: var(--font-mono); font-size: 13px; }
     const doneN = active.filter((g) => count(g) >= g.times).length;
     const hl = highlightedGoalId();
     const tabBtn = h('button', {
-      class: 'gb-tab', type: 'button', 'aria-expanded': gbOpen ? 'true' : 'false', 'aria-controls': 'gb-panel',
+      class: 'gb-tab' + (hl && !gbOpen ? ' hl' : ''), type: 'button', 'aria-expanded': gbOpen ? 'true' : 'false', 'aria-controls': 'gb-panel',
       'aria-label': 'Daily Goals, ' + doneN + ' of ' + active.length + ' complete', title: 'Daily Goals',
       onClick: () => {
         gbOpen = !gbOpen;
